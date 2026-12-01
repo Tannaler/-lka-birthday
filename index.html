@@ -353,17 +353,15 @@
       this.classList.add('got');
       hearts(e.clientX, e.clientY, 3);
       if (got[0] && got[1] && got[2]) {
+        // 第三样一点：马上盖章、撒礼花，合照按钮跟礼花一起出来
+        var back = document.getElementById('back');
+        back.classList.add('stamped');
+        confetti(80);
+        showPhotoBtn();
         setTimeout(function () {
-          var back = document.getElementById('back');
-          back.classList.add('stamped');
-          setTimeout(function () {
-            back.classList.add('shake');
-            document.getElementById('backHint').textContent = '盖章生效！生日快乐 lka';
-            confetti(80);
-            // 12-01：还有一张 Tamu 画的合照，盖完章马上出来
-            showPhotoBtn();
-          }, 300);
-        }, 200);
+          back.classList.add('shake');
+          document.getElementById('backHint').textContent = '盖章生效！生日快乐 lka';
+        }, 420);
       }
     });
   }
