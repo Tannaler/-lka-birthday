@@ -117,7 +117,21 @@
   @keyframes float { to { transform: translateY(-120px) scale(1.4); opacity: 0 } }
 
   /* 12-01 Tamu 画的合照：三样都收下、盖完章以后再拿出来 */
-  .hint.tap { cursor: pointer; pointer-events: auto; text-decoration: underline; text-underline-offset: 4px; }
+  /* 12-01 合照按钮：固定在屏幕下面，出来以后就一直在 */
+  .photo-btn { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); z-index: 25;
+    transform: translateX(-50%) translateY(30px); opacity: 0; pointer-events: none;
+    border: 0; border-radius: 999px; padding: 12px 26px; font-size: 16px; letter-spacing: 2px; font-family: inherit;
+    color: #fff; background: #4a7fc8; box-shadow: 0 6px 16px rgba(40,90,160,.35); white-space: nowrap;
+    transition: transform .5s cubic-bezier(.3,1.6,.5,1), opacity .3s; }
+  .photo-btn.show { opacity: 1; pointer-events: auto; transform: translateX(-50%) translateY(0); animation: nudge 1.6s ease-in-out 1s infinite; }
+  @keyframes nudge { 0%,100% { transform: translateX(-50%) scale(1) } 50% { transform: translateX(-50%) scale(1.07) } }
+  /* 背景音乐开关 */
+  .music-btn { position: fixed; top: 14px; right: 14px; z-index: 26; width: 40px; height: 40px; border-radius: 50%;
+    border: 2px solid #9cc2ee; background: rgba(255,255,255,.85); color: #2f5f9e; font-size: 18px; line-height: 36px;
+    text-align: center; cursor: pointer; padding: 0; font-family: inherit; }
+  .music-btn.on { animation: spin 3s linear infinite; }
+  .music-btn.off { opacity: .55; }
+  @keyframes spin { to { transform: rotate(360deg) } }
   .photo { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
     background: rgba(25,50,90,.55); opacity: 0; pointer-events: none; transition: opacity .4s; }
   .photo.show { opacity: 1; pointer-events: auto; }
@@ -253,6 +267,9 @@
   <div class="hint" id="hint">点一下小妹的爪印</div>
 </div>
 
+<button class="photo-btn" id="photoBtn">还有一张合照，点这里 ✦</button>
+<button class="music-btn off" id="musicBtn" aria-label="背景音乐">♪</button>
+
 <div class="photo" id="photo">
   <div class="polaroid">
     <div class="tape"></div>
@@ -287,6 +304,9 @@
     step = 'opened';
     stage.classList.add('opened');
     say('');
+    startMusic();
+    // 万一她没一样一样点完，40 秒后合照按钮也出来
+    setTimeout(showPhotoBtn, 40000);
     setTimeout(function () { confetti(50); balloons(); }, 1800);
     setTimeout(function () { say('小妹叼来了蛋糕，点蛋糕吹蜡烛'); }, 2600);
   });
@@ -340,18 +360,69 @@
             back.classList.add('shake');
             document.getElementById('backHint').textContent = '盖章生效！生日快乐 lka';
             confetti(80);
-            // 12-01：还有一张 Tamu 画的合照
-            setTimeout(function () { say('还有一张合照，点这里 ✦'); hint.classList.add('tap'); }, 1600);
-          }, 420);
-        }, 350);
+            // 12-01：还有一张 Tamu 画的合照，盖完章马上出来
+            showPhotoBtn();
+          }, 300);
+        }, 200);
       }
     });
   }
 
-  hint.addEventListener('click', function () {
-    if (!hint.classList.contains('tap')) return;
+  var photoBtn = document.getElementById('photoBtn');
+  function showPhotoBtn() { photoBtn.classList.add('show'); }
+  photoBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
     document.getElementById('photo').classList.add('show');
     confetti(40);
+  });
+
+  // 背景音乐：生日快乐歌（公版曲子），用网页自己合成的八音盒声，不用下载文件
+  var actx = null, musicOn = false, musicTimer = null;
+  var musicBtn = document.getElementById('musicBtn');
+  var SONG = [
+    ['G4',.75],['G4',.25],['A4',1],['G4',1],['C5',1],['B4',2],
+    ['G4',.75],['G4',.25],['A4',1],['G4',1],['D5',1],['C5',2],
+    ['G4',.75],['G4',.25],['G5',1],['E5',1],['C5',1],['B4',1],['A4',2],
+    ['F5',.75],['F5',.25],['E5',1],['C5',1],['D5',1],['C5',3]
+  ];
+  var BEAT = 0.45;
+  function freq(n) {
+    var idx = { C: -9, D: -7, E: -5, F: -4, G: -2, A: 0, B: 2 }[n[0]];
+    return 440 * Math.pow(2, (idx + (+n[1] - 4) * 12) / 12);
+  }
+  function note(f, t, d) {
+    [[1, 'triangle', .13], [2, 'sine', .04]].forEach(function (p) {
+      var o = actx.createOscillator(), g = actx.createGain();
+      o.type = p[1]; o.frequency.value = f * p[0];
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(p[2], t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(d, 0.5) * 1.6);
+      o.connect(g); g.connect(actx.destination);
+      o.start(t); o.stop(t + Math.max(d, 0.5) * 1.7);
+    });
+  }
+  function playSong() {
+    if (!musicOn) return;
+    var t = actx.currentTime + 0.1, total = 0;
+    SONG.forEach(function (s) { note(freq(s[0]), t + total * BEAT, s[1] * BEAT); total += s[1]; });
+    musicTimer = setTimeout(playSong, (total + 2) * BEAT * 1000);
+  }
+  function startMusic() {
+    try {
+      if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === 'suspended') actx.resume();
+    } catch (e) { return; }
+    if (musicOn) return;
+    musicOn = true; musicBtn.className = 'music-btn on';
+    playSong();
+  }
+  function stopMusic() {
+    musicOn = false; clearTimeout(musicTimer); musicBtn.className = 'music-btn off';
+    if (actx) actx.suspend();
+  }
+  musicBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    if (musicOn) stopMusic(); else { if (actx) actx.resume(); startMusic(); }
   });
   // 点合照外面收起来，下面的提示还在，想再看再点
   document.getElementById('photo').addEventListener('click', function () { this.classList.remove('show'); });
